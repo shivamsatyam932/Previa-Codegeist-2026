@@ -1,0 +1,13 @@
+import {initialWorkspace,newCase} from './examples.mjs';
+import {validateWorkspace} from './workspace.mjs';
+import {validate} from './engine.mjs';
+export const themes=['cocoa','forest','clay'];
+export function makeCompany({company,mark,theme='cocoa',name,service,owner,current,target,restore,deploy,source='manual'}){
+ const s=newCase(source);s.name=name;s.description='';s.services[0]={id:'service-1',name:service,owner,description:'',stages:[{id:'v1',label:current,minutes:restore},{id:'v2',label:target,minutes:deploy}]};validate(s);
+ return initialCompany(s,{company,mark,theme});
+}
+function initialCompany(s,branding){return {schema:1,scenarios:[s],active:s.id,audit:[],selectedPlan:'shortest',preferences:{inspector:true,branding}}}
+export function validateMode(w,mode){validateWorkspace(w);if(w.scenarios.some(s=>mode==='demo'?s.source!=='demo':s.source==='demo'))throw new Error('Demo and company scenarios cannot be mixed.');if(mode==='company'&&w.demoEvidence?.length)throw new Error('Example evidence cannot be imported into a company workspace.');const b=w.preferences?.branding;if(b!==undefined&&(!b||typeof b.company!=='string'||!b.company.trim()||b.company.length>80||typeof b.mark!=='string'||!b.mark.trim()||b.mark.length>4||!themes.includes(b.theme)||(b.logo!==undefined&&(typeof b.logo!=='string'||b.logo.length>45000||!/^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/.test(b.logo)))))throw new Error('Invalid company identity.');return w;}
+export function validateStudio(s){if(!s||s.schema!==2||!['welcome','demo','company'].includes(s.mode)||!s.demo||(s.mode==='company'&&!s.company))throw new Error('Invalid studio records.');validateMode(s.demo,'demo');if(s.company)validateMode(s.company,'company');if(new TextEncoder().encode(JSON.stringify(s)).length>220000)throw new Error('Combined studio storage exceeds 220 KB. Export and remove unused scenarios.');return s;}
+export function initialStudio(){return {schema:2,mode:'welcome',demo:initialWorkspace(),company:null}}
+export function migrateStudio(w){if(!w)return initialStudio();if(w.schema===2)return validateStudio(w);validateWorkspace(w);const s=initialStudio();for(const mode of ['demo','company']){const cases=w.scenarios.filter(x=>(x.source==='demo')===(mode==='demo'));if(!cases.length)continue;const active=cases.some(x=>x.id===w.active)?w.active:cases[0].id;const copy={...structuredClone(w),scenarios:structuredClone(cases),active,audit:w.audit.filter(a=>a.source&&(a.source==='demo')===(mode==='demo'))};if(mode==='company')delete copy.demoEvidence;s[mode]=copy;}s.mode=w.scenarios.find(x=>x.id===w.active).source==='demo'?'demo':'company';return validateStudio(s)}

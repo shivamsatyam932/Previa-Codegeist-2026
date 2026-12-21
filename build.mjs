@@ -1,0 +1,13 @@
+import {build} from 'esbuild';
+import {readFile,writeFile,mkdir,copyFile} from 'node:fs/promises';
+import path from 'node:path';
+const root=process.cwd(), dist=path.join(root,'static','app');
+await mkdir(dist,{recursive:true});
+const css=await readFile('ui/style.css','utf8'),html=await readFile('ui/index.html','utf8'),font=await readFile('assets/manrope.woff2');
+await build({entryPoints:['ui/app.mjs'],bundle:true,format:'esm',target:['es2022'],minify:true,outfile:'static/app/app.js',alias:{'previa-transport':path.resolve('ui/forge.mjs')},legalComments:'eof'});
+await writeFile(path.join(dist,'style.css'),css);await writeFile(path.join(dist,'index.html'),html);await copyFile('assets/manrope.woff2',path.join(dist,'manrope.woff2'));
+const local=await build({entryPoints:['ui/app.mjs'],bundle:true,format:'iife',target:['es2022'],minify:true,write:false,alias:{'previa-transport':path.resolve('ui/local.mjs')},legalComments:'eof'});
+const standaloneCss=css.replace("./manrope.woff2","data:font/woff2;base64,"+font.toString('base64'));
+const standalone=html.replace('<link rel="stylesheet" href="./style.css">','<style>'+standaloneCss+'</style>').replace('<script type="module" src="./app.js"></script>','<script>'+local.outputFiles[0].text.replaceAll('</script','<\\/script')+'</script>');
+await writeFile('Previa.html',standalone);
+console.log('Built the Forge Custom UI and self-contained Previa.html.');

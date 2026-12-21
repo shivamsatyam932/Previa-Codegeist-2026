@@ -1,0 +1,10 @@
+import test from 'node:test';import assert from 'node:assert/strict';
+import {initialWorkspace,examples,sampleEvidence} from '../src/examples.mjs';import {validateWorkspace,preparePublish,normalizeIssue} from '../src/workspace.mjs';
+const live={...structuredClone(examples[0]),source:'live'}, snap={issues:sampleEvidence}, target='PAY-247';
+test('workspace validation enforces unique scenario IDs',()=>{const w=initialWorkspace();assert.equal(validateWorkspace(w),w);w.scenarios.push(w.scenarios[0]);assert.throws(()=>validateWorkspace(w))});
+test('publish recomputes compatible plan against matching evidence',()=>{const r=preparePublish(live,snap,sampleEvidence,target);assert.equal(r.result.status,'compatible');assert.match(r.brief,/PAY-247/)});
+test('publish rejects stale evidence even if status unchanged',()=>{const f=structuredClone(sampleEvidence);f[0].updated+='1';assert.throws(()=>preparePublish(live,snap,f,target),/Evidence changed/)});
+test('publish rejects demonstration and unmodeled scenarios',()=>{assert.throws(()=>preparePublish(examples[0],snap,sampleEvidence,target),/live/);assert.throws(()=>preparePublish({...live,edges:[]},snap,sampleEvidence,target),/dependency/)});
+test('publish rejects target outside imported scope and direct impossible path',()=>{assert.throws(()=>preparePublish(live,snap,sampleEvidence,'ZZ-123'),/choose an issue/);assert.throws(()=>preparePublish(live,snap,sampleEvidence,target,'direct'),/No compatible plan/)});
+test('Jira normalization keeps only evidence metadata and explicit links',()=>{assert.deepEqual(normalizeIssue({key:'A-1',fields:{summary:'S',status:{name:'Done'},updated:'2026',issuelinks:[{outwardIssue:{key:'B-2'},type:{outward:'blocks'}}]}}).links,[{key:'B-2',relation:'blocks'}])});
+test('workspace import rejects malformed preferences, audit records and example evidence',()=>{for(const patch of [{preferences:'x'},{audit:[null]},{demoEvidence:[{key:'A-1',status:1}]},{selectedPlan:'bogus'}])assert.throws(()=>validateWorkspace({...initialWorkspace(),...patch}))});
