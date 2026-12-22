@@ -14,6 +14,11 @@ export function normalizeIssue(i){
  const f=i.fields||{};
  return {key:i.key,summary:String(f.summary||'').slice(0,400),status:String(f.status?.name||'Unknown'),updated:String(f.updated||''),type:String(f.issuetype?.name||''),assignee:String(f.assignee?.displayName||'Unassigned'),links:(f.issuelinks||[]).slice(0,30).map(l=>({key:l.inwardIssue?.key||l.outwardIssue?.key,relation:l.inwardIssue?l.type?.inward:l.type?.outward})).filter(l=>l.key)};
 }
+// Compare instants, not Jira's endpoint-specific timestamp formatting.
+function evidenceTime(value){
+ if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:?\d{2})$/.test(value))return NaN;
+ return Date.parse(value);
+}
 export function preparePublish(s,snapshot,latest,targetKey,choice='shortest'){
  validate(s);
  if(s.source!=='live')throw new Error('Only a live Jira scenario can publish.');
@@ -22,7 +27,9 @@ export function preparePublish(s,snapshot,latest,targetKey,choice='shortest'){
  const keys=new Set([targetKey,...s.gates.map(g=>g.issueKey)]);
  for(const key of keys){
    const old=snapshot.issues.find(i=>i.key===key),fresh=latest.find(i=>i.key===key);
-   if(!old||!fresh||!old.updated||!fresh.updated||old.updated!==fresh.updated||old.status!==fresh.status)throw new Error('Evidence changed or unavailable for '+key+'. Refresh Jira and review again.');
+   const oldTime=evidenceTime(old?.updated),freshTime=evidenceTime(fresh?.updated);
+   const reason=!old||!fresh?'missing issue':!Number.isFinite(oldTime)||!Number.isFinite(freshTime)?'missing or invalid update timestamp':oldTime!==freshTime?'update timestamp changed':old.status!==fresh.status?'status changed':null;
+   if(reason)throw new Error('Evidence changed or unavailable for '+key+' ('+reason+'). Refresh Jira and review again.');
  }
  const result=solve(s,{evidence:latest,objective:choice==='fastest'?'duration':'steps',allowBridge:choice!=='direct'});
  if(result.status!=='compatible')throw new Error('No compatible plan with the current evidence.');
